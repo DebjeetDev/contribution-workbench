@@ -9,12 +9,13 @@ import {
   FiInfo,
   FiRefreshCw,
 } from "react-icons/fi";
-import { useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import {
   IssuesEmpty,
   IssuesError,
   IssuesLoading,
 } from "../components/UIStates";
+import { formatDate } from "../utils/formatDate";
 
 interface Issue {
   number: number;
@@ -38,26 +39,53 @@ function IssuesPage() {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [retryKey, setRetryKey] = useState(0);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const pageValue = Number(searchParams.get("page"));
+
+  const page =
+    Number.isSafeInteger(pageValue) && pageValue >= 1 ? pageValue : 1;
   useEffect(() => {
     if (!owner || !repository) return;
 
-    setLoading(true);
-    setError("");
+    const controller = new AbortController();
 
-    fetch(
-      `https://api.github.com/repos/${owner}/${repository}/issues?state=open&per_page=20`,
-    )
-      .then((res) => {
-        if (!res.ok) throw new Error(`GitHub API error: ${res.status}`);
-        return res.json();
-      })
-      .then((data: Issue[]) => {
-        // Filter out PRs (they have a "pull_request" key)
+    async function fetchIssues() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const res = await fetch(
+          `https://api.github.com/repos/${owner}/${repository}/issues?state=open&per_page=20`,
+          { signal: controller.signal },
+        );
+
+        if (!res.ok) {
+          throw new Error(`GitHub API error: ${res.status}`);
+        }
+
+        const data: Issue[] = await res.json();
+
         setIssues(data.filter((i) => !("pull_request" in i)));
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [owner, repository]);
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
+
+        setError(err instanceof Error ? err.message : "Something went wrong");
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchIssues();
+
+    return () => {
+      controller.abort();
+    };
+  }, [owner, repository, retryKey]);
   return (
     <div className="mx-auto w-full max-w-[1012px] px-4 py-8 font-['Inter',sans-serif] text-ink sm:px-8 lg:py-10">
       <div className="flex items-center justify-between gap-4">
@@ -78,7 +106,9 @@ function IssuesPage() {
           <div className="flex flex-wrap items-center gap-2">
             <FiGithub aria-hidden="true" size={18} className="text-copy" />
             <p className="font-['JetBrains_Mono',monospace] text-sm">
-              {`${owner}/${repository}`}
+              {owner && repository
+                ? `${owner}/${repository}`
+                : "No repository selected"}
             </p>
             <span className="text-muted">·</span>
             <button
@@ -120,16 +150,19 @@ function IssuesPage() {
             className="border-b-2 border-transparent px-2 pb-3 text-sm text-muted"
           >
             <span
+              //onClick={}
               aria-hidden="true"
               className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-warning align-middle"
             />
             Closed
           </button>
         </div>
-        <p className="hidden items-center gap-2 pb-3 text-xs text-muted sm:flex">
-          <FiInfo aria-hidden="true" size={13} />
-          Sample issues
-        </p>
+        {owner && repository && !loading && !error && (
+          <p className="hidden items-center gap-2 pb-3 text-xs text-muted sm:flex">
+            <FiInfo aria-hidden="true" size={13} />
+            Showing {issues.length} issues on this page
+          </p>
+        )}
       </div>
       <div className="mt-4 space-y-3 lg:space-y-0 lg:overflow-hidden lg:rounded-[10px] lg:border lg:border-border lg:bg-surface">
         {!owner || !repository ? (
@@ -140,7 +173,7 @@ function IssuesPage() {
         ) : loading ? (
           <IssuesLoading />
         ) : error ? (
-          <IssuesError />
+          <IssuesError onRetry={() => setRetryKey((prev) => prev + 1)} />
         ) : issues.length === 0 ? (
           <IssuesEmpty />
         ) : (
@@ -220,7 +253,7 @@ function IssuesPage() {
                         size={13}
                         className="lg:hidden"
                       />
-                      Updated: {issue.updated_at}
+                      Updated: {formatDate(issue.updated_at)}
                     </span>
                   </div>
 

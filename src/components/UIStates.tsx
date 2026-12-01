@@ -1,4 +1,14 @@
-import { FiBookmark, FiCompass, FiInfo } from "react-icons/fi";
+import {
+  FiArrowLeft,
+  FiBookmark,
+  FiCompass,
+  FiInfo,
+  FiRefreshCw,
+} from "react-icons/fi";
+import { Link } from "react-router";
+type Props = {
+  onRetry: () => void;
+};
 
 function IssuesLoading() {
   return (
@@ -24,7 +34,7 @@ function IssuesEmpty() {
   );
 }
 
-function IssuesError() {
+function IssuesError({ onRetry }: Props) {
   return (
     <div
       role="alert"
@@ -38,12 +48,26 @@ function IssuesError() {
         Check the repository and your connection, then try again. If GitHub
         reports a rate limit, wait before retrying.
       </p>
-      <button
-        type="button"
-        className="mt-4 rounded-md border border-strongborder bg-secondary px-3 py-2 text-xs text-ink"
-      >
-        Try again
-      </button>
+      <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+        {/* Primary action */}
+        <button
+          type="button"
+          onClick={onRetry}
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-indigo px-4 text-xs font-medium text-graphite transition-colors hover:bg-indigoHover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigoHover"
+        >
+          <FiRefreshCw aria-hidden="true" size={14} />
+          Try again
+        </button>
+
+        {/* Secondary action */}
+        <Link
+          to="/"
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border bg-surface px-4 text-xs font-medium text-copy transition-colors hover:border-strongborder hover:bg-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigoHover"
+        >
+          <FiArrowLeft aria-hidden="true" size={14} />
+          Choose another repository
+        </Link>
+      </div>
     </div>
   );
 }
